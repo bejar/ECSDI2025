@@ -20,7 +20,7 @@ Client
 from Util import gethostname
 import socket
 import argparse
-from AgentUtil.FlaskServer import shutdown_server
+from AgentUtil.FlaskServer import shutdown_server, run_server
 import requests
 from flask import Flask, request, render_template, url_for, redirect
 import logging
@@ -46,10 +46,15 @@ def message():
 
     # if request.form.has_key('message'):
     if 'message' in request.form:
-        send_message(request.form['problem'], request.form['message'])
+        try:
+            send_message(request.form['problem'], request.form['message'])
+        except requests.RequestException as ex:
+            return f'ERROR: {ex}', 500
         return redirect(url_for('.iface'))
     else:
         # Respuesta del solver SOLVED|PROBID,SOLUTION
+        if 'message' not in request.args:
+            return 'ERROR: INVALID MESSAGE'
         mess = request.args['message'].split('|')
         if len(mess) == 2:
             messtype, messparam = mess
@@ -114,7 +119,7 @@ def send_message(probtype, problem):
     probid = f'{clientid}-{probcounter:03}'
     probcounter += 1
 
-    solveradd = requests.get(diraddress + '/message', params={'message': 'SEARCH|SOLVER'}).text
+    solveradd = requests.get(diraddress + '/message', params={'message': 'SEARCH|SOLVER'}, timeout=5).text
 
     if 'OK' in solveradd:
         # Le quitamos el OK de la respuesta
@@ -122,10 +127,8 @@ def send_message(probtype, problem):
 
         problems[probid] = [probtype, problem, 'PENDING']
         mess = f'SOLVE|{probtype},{clientadd},{probid},{sanitize(problem)}'
-        resp = requests.get(solveradd + '/message', params={'message': mess}).text
-        if 'ERROR' not in resp:
-            problems[probid] = [probtype, problem, 'PENDING']
-        else:
+        resp = requests.get(solveradd + '/message', params={'message': mess}, timeout=5).text
+        if 'ERROR' in resp:
             problems[probid] = [probtype, problem, 'FAILED SOLVER']
     else:
         problems[probid] = (probtype, problem, 'FAILED DS')
@@ -179,4 +182,4 @@ if __name__ == '__main__':
         diraddress = args.dir
 
     # Ponemos en marcha el servidor Flask
-    app.run(host=hostname, port=port, debug=False, use_reloader=False)
+    run_server(app, hostname, port)

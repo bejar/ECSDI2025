@@ -17,13 +17,12 @@ WordCounter
 
 """
 
-from Util import gethostname
+from Util import gethostname, send_retry
 import socket
 import argparse
-from FlaskServer import shutdown_server
+from FlaskServer import shutdown_server, run_server
 import requests
 from flask import Flask, request
-from requests import ConnectionError
 from multiprocessing import Process
 from collections import Counter
 import logging
@@ -43,7 +42,9 @@ def message():
 
     :return:
     """
-    mess = request.args['message']
+    mess = request.args.get('message')
+    if mess is None:
+        return 'ERROR: INVALID MESSAGE'
 
     if '|' not in mess:
         return 'ERROR: INVALID MESSAGE'
@@ -86,7 +87,7 @@ def solver(saddress, probid, prob):
         res = ''.join([x for x, _ in Counter(prob).most_common(10)])
     except Exception:
         res = 'ERROR: NON ASCII CHARACTERS'
-    requests.get(saddress + '/message', params={'message': f'SOLVED|{probid},{res}'})
+    requests.get(saddress + '/message', params={'message': f'SOLVED|{probid},{res}'}, timeout=5)
 
 
 if __name__ == '__main__':
@@ -128,18 +129,12 @@ if __name__ == '__main__':
     solverid = hostaddr.split('.')[0] + '-' + str(port)
     mess = f'REGISTER|{solverid},MFREQ,{solveradd}'
 
-    done = False
-    while not done:
-        try:
-            resp = requests.get(diraddress + '/message', params={'message': mess}).text
-            done = True
-        except ConnectionError:
-            pass
+    resp = send_retry(diraddress + '/message', {'message': mess}).text
 
     if 'OK' in resp:
         print(f'FREQ {solverid} successfully registered')
         # Ponemos en marcha el servidor Flask
-        app.run(host=hostname, port=port, debug=False, use_reloader=False)
+        run_server(app, hostname, port)
 
         mess = f'UNREGISTER|{solverid}'
         requests.get(diraddress + '/message', params={'message': mess})

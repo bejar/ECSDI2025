@@ -18,12 +18,11 @@ Logger
 """
 
 from io import BytesIO
-from Util import gethostname
+from Util import gethostname, send_retry
 import socket
 import argparse
-from FlaskServer import shutdown_server
+from FlaskServer import shutdown_server, run_server
 import requests
-from requests import ConnectionError
 from flask import Flask, request, render_template
 import matplotlib
 
@@ -32,7 +31,6 @@ import matplotlib.pyplot as plt
 import base64
 import numpy as np
 import time
-from uuid import uuid4
 import logging
 
 __author__ = 'bejar'
@@ -51,17 +49,19 @@ def message():
     """
     global workers_logging
 
-    mess = request.args['message']
+    mess = request.args.get('message')
+    if mess is None:
+        return 'ERROR: INVALID MESSAGE'
 
     if ',' in mess and len(mess.split(',')) == 2:
-        id, prob = mess.split(',')
-        if id in workers_logging:
-            if prob in workers_logging[id]:
-                workers_logging[id][prob] += 1
+        sid, prob = mess.split(',')
+        if sid in workers_logging:
+            if prob in workers_logging[sid]:
+                workers_logging[sid][prob] += 1
             else:
-                workers_logging[id][prob] = 1
+                workers_logging[sid][prob] = 1
         else:
-            workers_logging[id] = {prob: 1}
+            workers_logging[sid] = {prob: 1}
     return 'OK'
 
 
@@ -91,9 +91,9 @@ def info():
     img = BytesIO()
     index = np.arange(len(solvers))
     bar_width = 0.35
-    fig = plt.figure(figsize=(5, 8), dpi=100)
-    for i, data, type in zip(range(len(lbars)), lbars, types):
-        plt.barh(index + (i * bar_width), data, bar_width, alpha=0.4, label=type)
+    plt.figure(figsize=(5, 8), dpi=100)
+    for i, data, ptype in zip(range(len(lbars)), lbars, types):
+        plt.barh(index + (i * bar_width), data, bar_width, alpha=0.4, label=ptype)
 
     plt.ylabel('Solver')
     plt.xlabel('Num probs')
@@ -160,18 +160,12 @@ if __name__ == '__main__':
     loggerid = hostaddr.split('.')[0] + '-' + str(port)
     mess = f'REGISTER|{loggerid},LOGGER,{loggeradd}'
 
-    done = False
-    while not done:
-        try:
-            resp = requests.get(diraddress + '/message', params={'message': mess}).text
-            done = True
-        except ConnectionError:
-            pass
+    resp = send_retry(diraddress + '/message', {'message': mess}).text
 
     if 'OK' in resp:
-        print(f'LOGGER successfully registered')
+        print('LOGGER successfully registered')
         # Ponemos en marcha el servidor Flask
-        app.run(host=hostname, port=port, debug=False, use_reloader=False)
+        run_server(app, hostname, port)
 
         mess = f'UNREGISTER|{loggerid}'
         requests.get(diraddress + '/message', params={'message': mess})

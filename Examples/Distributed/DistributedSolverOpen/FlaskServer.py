@@ -13,6 +13,25 @@ Diferentes funciones comunes a los agentes implementados en ECSDI
 __author__ = 'bejar'
 
 from flask import request
+from werkzeug.serving import make_server
+
+# Referencia al servidor web en marcha en este proceso.
+# Werkzeug >= 2.1 ya no expone una funcion de parada en el entorno de la peticion
+_server = None
+
+
+def run_server(app, host, port, threaded=True):
+    """
+    Arranca el servidor web de Flask guardando una referencia para poder pararlo
+
+    :param app: aplicacion Flask
+    :param host: host en el que escucha el servidor
+    :param port: puerto en el que escucha el servidor
+    :param threaded: si se atienden peticiones concurrentes
+    """
+    global _server
+    _server = make_server(host, port, app, threaded=threaded)
+    _server.serve_forever()
 
 
 def shutdown_server():
@@ -21,9 +40,11 @@ def shutdown_server():
 
     :raise RuntimeError:
     """
+    if _server is not None:
+        _server.shutdown()
+        return
+    # Mecanismo antiguo, solo valido con Werkzeug < 2.1
     func = request.environ.get('werkzeug.server.shutdown')
     if func is None:
         raise RuntimeError('Not running with the Werkzeug Server')
     func()
-
-

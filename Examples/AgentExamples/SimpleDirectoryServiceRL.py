@@ -23,11 +23,11 @@ import argparse
 import logging
 
 from flask import Flask, request, render_template
-from rdflib import Graph, RDF, Namespace, RDFS, Literal
+from rdflib import Graph, RDF, Namespace, RDFS
 from rdflib.namespace import FOAF
 
 from AgentUtil.ACL import ACL
-from AgentUtil.FlaskServer import shutdown_server
+from AgentUtil.FlaskServer import shutdown_server, run_server
 from AgentUtil.Agent import Agent
 from AgentUtil.ACLMessages import build_message, get_message_properties
 from AgentUtil.Logging import config_logger
@@ -79,7 +79,7 @@ agn = Namespace("http://www.agentes.org#")
 DirectoryAgent = Agent('DirectoryAgent',
                        agn.Directory,
                        'http://%s:%d/Register' % (hostaddr, port),
-                       'http://%s:%d/Stop' % (hostaddr, port))
+                       'http://%s:%d/stop' % (hostaddr, port))
 app = Flask(__name__)
 
 if not args.verbose:
@@ -131,7 +131,7 @@ def register():
                              receiver=agn_uri,
                              msgcnt=mss_cnt)
 
-    def process_search(content):
+    def process_search(content, requester):
         """ Busqueda en el directorio
         """
         # Asumimos que hay una accion de busqueda que puede tener
@@ -148,8 +148,9 @@ def register():
 
         agn_type = gm.value(subject=content, predicate=DSO.AgentType)
         rsearch = dsgraph.triples((None, DSO.AgentType, agn_type))
-        if rsearch is not None:
-            agn_uri = next(rsearch)[0]
+        agn_match = next(rsearch, None)
+        if agn_match is not None:
+            agn_uri = agn_match[0]
             agn_add = dsgraph.value(subject=agn_uri, predicate=DSO.Address)
             gr = Graph()
             gr.bind('dso', DSO)
@@ -160,21 +161,27 @@ def register():
                                  ACL.inform,
                                  sender=DirectoryAgent.uri,
                                  msgcnt=mss_cnt,
-                                 receiver=agn_uri,
+                                 receiver=requester,
                                  content=rsp_obj)
         else:
             # Si no encontramos nada retornamos un inform sin contenido
             return build_message(Graph(),
                                  ACL.inform,
                                  sender=DirectoryAgent.uri,
-                                 msgcnt=mss_cnt)
+                                 msgcnt=mss_cnt,
+                                 receiver=requester)
 
-    global dsgraph
     global mss_cnt
     # Extraemos el mensaje y creamos un grafo con él
-    message = request.args['content']
+    message = request.args.get('content')
+    if message is None:
+        return 'Falta el parametro content', 400
     gm = Graph()
-    gm.parse(data=message, format='xml')
+    try:
+        gm.parse(data=message, format='xml')
+    except Exception as ex:
+        logger.error('Mensaje mal formado: %s', ex)
+        return 'Mensaje mal formado', 400
     msgdic = get_message_properties(gm)
     mss_cnt += 1
 
@@ -202,8 +209,8 @@ def register():
 
     # REGLA 5: SI "es una accion DSO.Search" entonces "buscamos y respondemos siguiendo el protocolo"
     if accion == DSO.Search:
-        return process_search(msgdic['content']).serialize(format='xml')
-    
+        return process_search(msgdic['content'], msgdic.get('sender')).serialize(format='xml')
+
     # REGLA 6: SI "no habia ninguna accion en el mensaje" ENTONCES "Mensaje no entendido"
     return build_message(Graph(),
                         ACL['not-understood'],
@@ -216,9 +223,6 @@ def info():
     """
     Entrada que da informacion sobre el agente a traves de una pagina web
     """
-    global dsgraph
-    global mss_cnt
-
     return render_template('info.html', nmess=mss_cnt, graph=dsgraph.serialize(format='turtle'))
 
 
@@ -246,16 +250,11 @@ def agentbehavior1(cola):
     Behaviour que simplemente espera mensajes de una cola y los imprime
     hasta que llega un 0 a la cola
     """
-    fin = False
-    while not fin:
-        while cola.empty():
-            pass
+    while True:
         v = cola.get()
+        print(v)
         if v == 0:
-            print(v)
             return 0
-        else:
-            print(v)
 
 
 if __name__ == '__main__':
@@ -264,7 +263,7 @@ if __name__ == '__main__':
     ab1.start()
 
     # Ponemos en marcha el servidor Flask
-    app.run(host=hostname, port=port, debug=True)
+    run_server(app, hostname, port)
 
     ab1.join()
     logger.info('The End')

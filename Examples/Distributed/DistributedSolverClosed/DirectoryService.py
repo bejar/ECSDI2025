@@ -21,7 +21,7 @@ DirectoryService
 from Util import gethostname
 import socket
 import argparse
-from FlaskServer import shutdown_server
+from FlaskServer import shutdown_server, run_server
 
 from flask import Flask, request, render_template
 import time
@@ -30,14 +30,14 @@ from uuid import uuid4
 import logging
 
 __author__ = 'bejar'
-def obscure(dir):
+def obscure(directory):
     """
     Hide real hostnames
     """
     odir = {}
-    for d in dir:
-        _,_,port = dir[d][1].split(':')
-        odir[d] = (f'{uuid4()}-{port}', f'{uuid4()}:{port}', dir[d][2])
+    for d in directory:
+        _,_,port = directory[d][1].split(':')
+        odir[d] = (f'{uuid4()}-{port}', f'{uuid4()}:{port}', directory[d][2])
 
     return odir
 
@@ -58,13 +58,18 @@ def message():
     global directory
     global loadbalance
 
-    mess = request.args['message']
+    mess = request.args.get('message')
+    if mess is None:
+        return 'ERROR: INVALID MESSAGE'
 
     if '|' not in mess:
         return 'ERROR: INVALID MESSAGE'
     else:
         # Sintaxis de los mensajes "TIPO|PARAMETROS"
-        messtype, messparam = mess.split('|')
+        parts = mess.split('|')
+        if len(parts) != 2:
+            return 'ERROR: INVALID MESSAGE'
+        messtype, messparam = parts
 
         if messtype not in ['REGISTER', 'SEARCH', 'UNREGISTER']:
             return 'ERROR: NO SUCH ACTION'
@@ -91,7 +96,10 @@ def message():
                     num = 1
                 elif len(param) == 2:
                     sertype, num = param
-                    num = int(num)
+                    try:
+                        num = int(num)
+                    except ValueError:
+                        return 'ERROR: INVALID SEARCH PARAMETERS'
                 else:
                     return 'ERROR: INVALID SEARCH PARAMETERS'
                 found = [directory[id][1] for id in directory if directory[id][0] == sertype]
@@ -164,4 +172,4 @@ if __name__ == '__main__':
     print('DS Hostname =', hostaddr)
 
     # Ponemos en marcha el servidor Flask
-    app.run(host=hostname, port=port, debug=False, use_reloader=False)
+    run_server(app, hostname, port)

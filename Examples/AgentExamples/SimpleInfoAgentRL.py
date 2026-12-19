@@ -18,7 +18,7 @@ from rdflib import Graph, Namespace, Literal
 from rdflib.namespace import FOAF, RDF
 
 from AgentUtil.ACL import ACL
-from AgentUtil.FlaskServer import shutdown_server
+from AgentUtil.FlaskServer import shutdown_server, run_server
 from AgentUtil.ACLMessages import build_message, send_message, get_message_properties
 from AgentUtil.Agent import Agent
 from AgentUtil.Logging import config_logger
@@ -57,7 +57,7 @@ if args.open:
 else:
     hostaddr = hostname = socket.gethostname()
 
-print('DS Hostname =', hostaddr)
+print('Agent Hostname =', hostaddr)
 
 if args.dport is None:
     dport = 9000
@@ -85,7 +85,7 @@ mss_cnt = 0
 InfoAgent = Agent('AgenteInfo1',
                   agn.AgenteInfo,
                   'http://%s:%d/comm' % (hostaddr, port),
-                  'http://%s:%d/Stop' % (hostaddr, port))
+                  'http://%s:%d/stop' % (hostaddr, port))
 
 # Directory agent address
 DirectoryAgent = Agent('DirectoryAgent',
@@ -127,13 +127,17 @@ def register_message():
     gmess.add((reg_obj, DSO.AgentType, DSO.HotelsAgent))
 
     # Lo metemos en un envoltorio FIPA-ACL y lo enviamos
-    gr = send_message(
-        build_message(gmess, perf=ACL.request,
-                      sender=InfoAgent.uri,
-                      receiver=DirectoryAgent.uri,
-                      content=reg_obj,
-                      msgcnt=mss_cnt),
-        DirectoryAgent.address)
+    try:
+        gr = send_message(
+            build_message(gmess, perf=ACL.request,
+                          sender=InfoAgent.uri,
+                          receiver=DirectoryAgent.uri,
+                          content=reg_obj,
+                          msgcnt=mss_cnt),
+            DirectoryAgent.address)
+    except Exception as ex:
+        logger.error('No se ha podido registrar el agente: %s', ex)
+        return None
     mss_cnt += 1
 
     return gr
@@ -172,22 +176,27 @@ def comunicacion():
     Las acciones se mandan siempre con un Request
     Prodriamos resolver las busquedas usando una performativa de Query-ref
     """
-    global dsgraph
     global mss_cnt
 
     logger.info('Peticion de informacion recibida')
 
     # Extraemos el mensaje y creamos un grafo con el
-    message = request.args['content']
+    message = request.args.get('content')
+    if message is None:
+        return 'Falta el parametro content', 400
     gm = Graph()
-    gm.parse(data=message, format='xml')
+    try:
+        gm.parse(data=message, format='xml')
+    except Exception as ex:
+        logger.error('Mensaje mal formado: %s', ex)
+        return 'Mensaje mal formado', 400
     mss_cnt += 1
     logger.info('Respondemos a la peticion')
 
     msgdic = get_message_properties(gm)
 
     # REGLA 1: Si "no es un  mensaje FIPA ACL" ENTONCES "Mensaje no entendido"
-    if msgdic is None:
+    if not msgdic:
         # Si no es, respondemos que no hemos entendido el mensaje
         return build_message(Graph(), ACL['not-understood'], sender=InfoAgent.uri, msgcnt=mss_cnt).serialize(format='xml')
 
@@ -195,14 +204,14 @@ def comunicacion():
     perf = msgdic['performative']
 
     # REGLA 2: Si "perfomativa no es request" ENTONCES "Mensaje no entendido"
-    if  msgdic['performative'] != ACL.request:
-        return  build_message(Graph(), ACL['not-understood'], sender=InfoAgent.uri, msgcnt=mss_cnt).serialize(format='xml')
-    
+    if perf != ACL.request:
+        return build_message(Graph(), ACL['not-understood'], sender=InfoAgent.uri, msgcnt=mss_cnt).serialize(format='xml')
 
-    # REGLA 2: SI "el mensaje tiene un campo de contenido" ENTONCES "extraemos el contenido"
+    # REGLA 3: SI "el mensaje tiene un campo de contenido" ENTONCES "extraemos el contenido"
     if 'content' in msgdic:
         content = msgdic['content']
         accion = gm.value(subject=content, predicate=RDF.type)
+        logger.info('Accion pedida: %s', accion)
 
     # REGLA N: Si "es una accion de un tipo que conozcamos" ENTONCES "hacemos lo que nos pide"
     # .....
@@ -231,18 +240,14 @@ def agentbehavior1(cola):
     :return:
     """
     # Registramos el agente
-    gr = register_message()
+    register_message()
 
     # Escuchando la cola hasta que llegue un 0
-    fin = False
-    while not fin:
-        while cola.empty():
-            pass
+    while True:
         v = cola.get()
         if v == 0:
-            fin = True
-        else:
-            print(v)
+            return
+        print(v)
 
 
 
@@ -252,7 +257,7 @@ if __name__ == '__main__':
     ab1.start()
 
     # Ponemos en marcha el servidor
-    app.run(host=hostname, port=port)
+    run_server(app, hostname, port)
 
     # Esperamos a que acaben los behaviors
     ab1.join()

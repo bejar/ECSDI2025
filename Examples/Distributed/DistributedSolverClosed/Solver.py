@@ -17,13 +17,12 @@ Solver
 
 """
 
-from Util import gethostname
+from Util import gethostname, send_retry
 import socket
 import argparse
-from FlaskServer import shutdown_server
+from FlaskServer import shutdown_server, run_server
 import requests
 from flask import Flask, request, render_template
-from requests import ConnectionError
 from random import randint
 from uuid import uuid4
 import logging
@@ -31,14 +30,14 @@ import logging
 
 __author__ = 'bejar'
 
-def obscure(dir):
+def obscure(directory):
     """
     Hide real hostnames
     """
     odir = {}
-    for d in dir:
-        _,_,port = dir[d][2].split(':')
-        odir[d] = (dir[d][0], dir[d][1], f'{uuid4()}:{port}', dir[d][3], dir[d][4])
+    for d in directory:
+        _,_,port = directory[d][1].split(':')
+        odir[d] = (directory[d][0], f'{uuid4()}:{port}', directory[d][2], directory[d][3])
 
     return odir
 
@@ -59,7 +58,9 @@ def message():
     global problems
     global minions
 
-    mess = request.args['message']
+    mess = request.args.get('message')
+    if mess is None:
+        return 'ERROR: INVALID MESSAGE'
 
     if '|' not in mess:
         return 'ERROR: INVALID MESSAGE'
@@ -86,7 +87,7 @@ def message():
                             mvals = [v for v in minions[probtype].values()]
                             minionadd = mvals[randint(0, len(minions[probtype]) - 1)]
                             mess = 'SOLVE|%s,%s,%s' % (solveradd, probid, prob)
-                            requests.get(minionadd + '/message', params={'message': mess})
+                            requests.get(minionadd + '/message', params={'message': mess}, timeout=5)
                             # Registramos la actividad en el logger si existe
                             if logger is not None:
                                 try:
@@ -109,7 +110,7 @@ def message():
                     if probid in problems:
                         problems[probid][3] = 'SOLVED'
                         requests.get(problems[probid][1] + '/message',
-                                     params={'message': f'SOLVED|{probid},{sol}'})
+                                     params={'message': f'SOLVED|{probid},{sol}'}, timeout=5)
                 return 'OK'
             # parametros mensaje CONTRACT = "PROBTYPE,SOLVERID,SOLVERADDRESS"
             elif messtype == 'CONTRACT':
@@ -190,28 +191,22 @@ if __name__ == '__main__':
     print('DS Hostname =', hostaddr)
 
     # Registramos el solver en el servicio de directorio
-    solveradd = f'http://{hostaddr()}:{port}'
-    solverid = hostaddr().split('.')[0] + '-' + str(port)
+    solveradd = f'http://{hostaddr}:{port}'
+    solverid = hostaddr.split('.')[0] + '-' + str(port)
     mess = f'REGISTER|{solverid},SOLVER,{solveradd}'
 
-    done = False
-    while not done:
-        try:
-            resp = requests.get(diraddress + '/message', params={'message': mess}).text
-            done = True
-        except ConnectionError:
-            pass
+    resp = send_retry(diraddress + '/message', {'message': mess}).text
 
     if 'OK' in resp:
         print(f'SOLVER {solverid} successfully registered')
 
         # Buscamos el logger si existe en el registro
-        loggeradd = requests.get(diraddress + '/message', params={'message': 'SEARCH|LOGGER'}).text
+        loggeradd = requests.get(diraddress + '/message', params={'message': 'SEARCH|LOGGER'}, timeout=5).text
         if 'OK' in loggeradd:
             logger = loggeradd[4:]
 
         # Ponemos en marcha el servidor Flask
-        app.run(host=hostname, port=port, debug=False, use_reloader=False)
+        run_server(app, hostname, port)
 
         mess = f'UNREGISTER|{solverid}'
         requests.get(diraddress + '/message', params={'message': mess})

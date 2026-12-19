@@ -17,17 +17,45 @@ Arithmetic
 
 """
 
-from Util import gethostname
+from Util import gethostname, send_retry
 import socket
 import argparse
-from FlaskServer import shutdown_server
+import ast
+import operator
+from FlaskServer import shutdown_server, run_server
 import requests
 from flask import Flask, request
-from requests import ConnectionError
 from multiprocessing import Process
 import logging
 
 __author__ = 'bejar'
+
+_OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+              ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
+              ast.Mod: operator.mod, ast.Pow: operator.pow,
+              ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+def safe_eval(expr):
+    """
+    Evalua una expresion aritmetica sin ejecutar codigo arbitrario
+
+    :param expr: expresion aritmetica
+    :return: valor de la expresion
+    """
+    def _eval(node):
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
+            return _OPERATORS[type(node.op)](_eval(node.left), _eval(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
+            return _OPERATORS[type(node.op)](_eval(node.operand))
+        raise ValueError(f'Expresion no permitida: {ast.dump(node)}')
+
+    return _eval(ast.parse(expr, mode='eval'))
+
 
 app = Flask(__name__)
 
@@ -43,7 +71,9 @@ def message():
 
     :return:
     """
-    mess = request.args['message']
+    mess = request.args.get('message')
+    if mess is None:
+        return 'ERROR: INVALID MESSAGE'
 
     if '|' not in mess:
         return 'ERROR: INVALID MESSAGE'
@@ -83,11 +113,11 @@ def solver(saddress, probid, prob):
     :return:
     """
     try:
-        res = eval(prob)
+        res = safe_eval(prob)
     except Exception:
         res = 'ERROR: SYNTAX ERROR'
 
-    requests.get(saddress + '/message', params={'message': 'SOLVED|%s,%s' % (probid, str(res))})
+    requests.get(saddress + '/message', params={'message': 'SOLVED|%s,%s' % (probid, str(res))}, timeout=5)
 
 
 if __name__ == '__main__':
@@ -130,28 +160,16 @@ if __name__ == '__main__':
     solverid = hostaddr.split('.')[0] + '-' + str(port)
     mess = 'SEARCH|SOLVER,2'
 
-    done = False
-    while not done:
-        try:
-            resp = requests.get(diraddress + '/message', params={'message': mess}).text
-            done = True
-        except ConnectionError:
-            pass
+    resp = send_retry(diraddress + '/message', {'message': mess}).text
 
     # Si tenemos respuesta preguntamos a los solvers si nos podemos registrar con ellos
+    reg = []
     if 'OK' in resp:
         print(f'ARITH {solverid} successfully registered')
         laddr = resp[4:].split(',')  # Obtenemos las direcciones de los solvers
-        reg = []
         for addr in laddr:
             mess = f'CONTRACT|ARITH,{solverid},{solveradd}'
-            done = False
-            while not done:
-                try:
-                    resp = requests.get(addr + '/message', params={'message': mess}).text
-                    done = True
-                except ConnectionError:
-                    pass
+            resp = send_retry(addr + '/message', {'message': mess}).text
             if 'OK' in resp:
                 reg.append(addr)
 
@@ -161,7 +179,7 @@ if __name__ == '__main__':
         solvers = reg
 
         # Ponemos en marcha el servidor Flask
-        app.run(host=hostname, port=port, debug=False, use_reloader=False)
+        run_server(app, hostname, port)
 
         # Notificamos a los solvers contratados de que ya no son necesarios
         for soladd in solvers:

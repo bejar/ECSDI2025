@@ -22,7 +22,7 @@ from rdflib.namespace import FOAF, RDF
 
 from AgentUtil.ACL import ACL
 from AgentUtil.DSO import DSO
-from AgentUtil.FlaskServer import shutdown_server
+from AgentUtil.FlaskServer import shutdown_server, run_server
 from AgentUtil.ACLMessages import build_message, send_message
 from AgentUtil.Agent import Agent
 from AgentUtil.Logging import config_logger
@@ -59,7 +59,7 @@ if args.open:
 else:
     hostaddr = hostname = socket.gethostname()
 
-print('DS Hostname =', hostaddr)
+print('Agent Hostname =', hostaddr)
 
 if args.dport is None:
     dport = 9000
@@ -87,7 +87,7 @@ mss_cnt = 0
 AgentePersonal = Agent('AgentePersonal',
                        agn.AgentePersonal,
                        'http://%s:%d/comm' % (hostaddr, port),
-                       'http://%s:%d/Stop' % (hostaddr, port))
+                       'http://%s:%d/stop' % (hostaddr, port))
 
 # Directory agent address
 DirectoryAgent = Agent('DirectoryAgent',
@@ -95,11 +95,7 @@ DirectoryAgent = Agent('DirectoryAgent',
                        'http://%s:%d/Register' % (dhostname, dport),
                        'http://%s:%d/Stop' % (dhostname, dport))
 
-# Global dsgraph triplestore
-dsgraph = Graph()
-
-
-def directory_search_message(type):
+def directory_search_message(agent_type):
     """
     Busca en el servicio de registro mandando un
     mensaje de request con una accion Seach del servicio de directorio
@@ -107,7 +103,7 @@ def directory_search_message(type):
     Podria ser mas adecuado mandar un query-ref y una descripcion de registo
     con variables
 
-    :param type:
+    :param agent_type:
     :return:
     """
     global mss_cnt
@@ -119,7 +115,7 @@ def directory_search_message(type):
     gmess.bind('dso', DSO)
     reg_obj = agn[AgentePersonal.name + '-search']
     gmess.add((reg_obj, RDF.type, DSO.Search))
-    gmess.add((reg_obj, DSO.AgentType, type))
+    gmess.add((reg_obj, DSO.AgentType, agent_type))
 
     msg = build_message(gmess, perf=ACL.request,
                         sender=AgentePersonal.uri,
@@ -153,6 +149,7 @@ def infoagent_search_message(addr, ragn_uri):
     msg = build_message(gmess, perf=ACL.request,
                         sender=AgentePersonal.uri,
                         receiver=ragn_uri,
+                        content=reg_obj,
                         msgcnt=mss_cnt)
     gr = send_message(msg, addr)
     mss_cnt += 1
@@ -212,18 +209,33 @@ def agentbehavior1():
 
     # Buscamos en el directorio
     # un agente de hoteles
-    gr = directory_search_message(DSO.HotelsAgent)
+    try:
+        gr = directory_search_message(DSO.HotelsAgent)
+    except Exception as ex:
+        logger.error('No se ha podido contactar con el directorio: %s', ex)
+        return
 
     # Obtenemos la direccion del agente de la respuesta
-    # No hacemos ninguna comprobacion sobre si es un mensaje valido
     msg = gr.value(predicate=RDF.type, object=ACL.FipaAclMessage)
+    if msg is None:
+        logger.error('Respuesta del directorio sin mensaje ACL')
+        return
     content = gr.value(subject=msg, predicate=ACL.content)
+    if content is None:
+        logger.error('El directorio no ha encontrado ningun agente de hoteles')
+        return
     ragn_addr = gr.value(subject=content, predicate=DSO.Address)
     ragn_uri = gr.value(subject=content, predicate=DSO.Uri)
+    if ragn_addr is None or ragn_uri is None:
+        logger.error('Respuesta del directorio incompleta')
+        return
 
     # Ahora mandamos un objeto de tipo request mandando una accion de tipo Search
     # que esta en una supuesta ontologia de acciones de agentes
-    infoagent_search_message(ragn_addr, ragn_uri)
+    try:
+        infoagent_search_message(ragn_addr, ragn_uri)
+    except Exception as ex:
+        logger.error('No se ha podido contactar con el agente de informacion: %s', ex)
 
 if __name__ == '__main__':
     # Ponemos en marcha los behaviors
@@ -231,7 +243,7 @@ if __name__ == '__main__':
     ab1.start()
 
     # Ponemos en marcha el servidor
-    app.run(host=hostname, port=port)
+    run_server(app, hostname, port)
 
     # Esperamos a que acaben los behaviors
     ab1.join()

@@ -20,7 +20,7 @@ import socket
 from rdflib import Namespace, Graph
 from flask import Flask
 
-from AgentUtil.FlaskServer import shutdown_server
+from AgentUtil.FlaskServer import shutdown_server, run_server
 from AgentUtil.Agent import Agent
 
 __author__ = 'javier'
@@ -61,9 +61,7 @@ def comunicacion():
     """
     Entrypoint de comunicacion
     """
-    global dsgraph
-    global mss_cnt
-    pass
+    return "OK"
 
 
 @app.route("/Stop")
@@ -83,7 +81,7 @@ def tidyup():
     Acciones previas a parar el agente
 
     """
-    pass
+    cola1.put(0)
 
 
 def agentbehavior1(cola):
@@ -101,7 +99,7 @@ if __name__ == '__main__':
     ab1.start()
 
     # Ponemos en marcha el servidor
-    app.run(host=hostname, port=port)
+    run_server(app, hostname, port)
 
     # Esperamos a que acaben los behaviors
     ab1.join()

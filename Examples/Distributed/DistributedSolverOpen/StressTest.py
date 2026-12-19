@@ -21,7 +21,8 @@ StressTest
 
 import argparse
 import requests
-import random, string
+import random
+import string
 import socket
 
 __author__ = 'bejar'
@@ -45,14 +46,14 @@ if __name__ == '__main__':
         print(f'TEST {i}')
         probcounter += 1
 
-        solveradd = requests.get(diraddress + '/message', params={'message': 'SEARCH|SOLVER'}).text
+        solveradd = requests.get(diraddress + '/message', params={'message': 'SEARCH|SOLVER'}, timeout=5).text
 
         if 'OK' in solveradd:
             # Le quitamos el OK de la respuesta
             solveradd = solveradd[4:]
             probid = f'TESTARITH-{testid}-{probcounter:03}'
             mess = f'SOLVE|ARITH,{clientaddress},{probid},{i}+{i}'
-            resp = requests.get(solveradd + '/message', params={'message': mess}, timeout=5).text
+            requests.get(solveradd + '/message', params={'message': mess}, timeout=5)
             probid = f'TESTMFREQ-{testid}-{probcounter}'
             mess = f"SOLVE|MFREQ,{clientaddress},{probid},{''.join(random.choice(string.ascii_lowercase) for i in range(500))}"
-            resp = requests.get(solveradd + '/message', params={'message': mess}, timeout=5).text
+            requests.get(solveradd + '/message', params={'message': mess}, timeout=5)
