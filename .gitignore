@@ -130,3 +130,10 @@ dmypy.json
 
 .vscode
 .directory
+
+*.png
+*.mmd
+*.pdf
+*.svg
+*.jpg
+*.jpeg
