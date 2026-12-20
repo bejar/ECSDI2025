@@ -52,7 +52,8 @@ def send_message(gmess, address):
     un grafo RDF
     """
     msg = gmess.serialize(format='xml')
-    r = requests.get(address, params={'content': msg}, timeout=10)
+    # POST para no superar el limite de longitud de las URLs
+    r = requests.post(address, data={'content': msg}, timeout=10)
     r.raise_for_status()
 
     # Procesa la respuesta y la retorna como resultado como grafo

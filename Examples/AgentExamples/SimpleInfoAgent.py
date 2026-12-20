@@ -164,7 +164,7 @@ def stop():
     return "Parando Servidor"
 
 
-@app.route("/comm")
+@app.route("/comm", methods=['GET', 'POST'])
 def comunicacion():
     """
     Entrypoint de comunicacion del agente
@@ -181,7 +181,8 @@ def comunicacion():
     logger.info('Peticion de informacion recibida')
 
     # Extraemos el mensaje y creamos un grafo con el
-    message = request.args.get('content')
+    # values acepta tanto parametros GET como datos de un POST
+    message = request.values.get('content')
     if message is None:
         return 'Falta el parametro content', 400
     gm = Graph()

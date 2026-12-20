@@ -9,12 +9,14 @@ Agent
 
 """
 
+from dataclasses import dataclass
+
 __author__ = 'bejar'
 
 
-class Agent():
-    def __init__(self, name, uri, address, stop):
-        self.name = name
-        self.uri = uri
-        self.address = address
-        self.stop = stop
+@dataclass
+class Agent:
+    name: str
+    uri: str
+    address: str
+    stop: str

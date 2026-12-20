@@ -10,6 +10,8 @@ Diferentes funciones comunes a los agentes implementados en ECSDI
 
 """
 
+import threading
+
 from flask import request
 from werkzeug.serving import make_server
 
@@ -41,7 +43,9 @@ def shutdown_server():
     :raise RuntimeError:
     """
     if _server is not None:
-        _server.shutdown()
+        # La parada se hace en otro hilo para que la respuesta HTTP
+        # llegue al cliente antes de que el servidor se detenga
+        threading.Timer(0.5, _server.shutdown).start()
         return
     # Mecanismo antiguo, solo valido con Werkzeug < 2.1
     func = request.environ.get('werkzeug.server.shutdown')

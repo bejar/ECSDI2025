@@ -130,6 +130,7 @@ dmypy.json
 
 .vscode
 .directory
+APIKeys.py
 
 *.png
 *.mmd

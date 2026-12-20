@@ -20,7 +20,7 @@ Logging
     logger.warning('alguna cosa va mal')
     logger.error('esto no funciona')
 
-    Detalles en https://docs.python.org/2/howto/logging.html
+    Detalles en https://docs.python.org/3/howto/logging.html
 
 :Authors:
     bejar
@@ -43,9 +43,6 @@ def config_logger(level=0, file=None):
     :param file: Log is written in a file,
     :return:
     """
-    if file is not None:
-        logging.basicConfig(filename=file + '.log', filemode='w')
-
     # Logging configuration
     logger = logging.getLogger('log')
     if level == 0:
@@ -53,14 +50,25 @@ def config_logger(level=0, file=None):
     else:
         logger.setLevel(logging.INFO)
 
+    # Evita duplicar la salida si se llama mas de una vez
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+
+    formatter = logging.Formatter('[%(asctime)-15s] - %(filename)s - %(levelname)s - %(message)s')
 
     console = logging.StreamHandler()
     if level == 0:
         console.setLevel(logging.ERROR)
     else:
         console.setLevel(logging.INFO)
-
-    formatter = logging.Formatter('[%(asctime)-15s] - %(filename)s - %(levelname)s - %(message)s')
     console.setFormatter(formatter)
-    logging.getLogger('log').addHandler(console)
+    logger.addHandler(console)
+
+    if file is not None:
+        fhandler = logging.FileHandler(file + '.log', mode='w')
+        fhandler.setFormatter(formatter)
+        logger.addHandler(fhandler)
+
+    # El logger ya tiene sus propios handlers
+    logger.propagate = False
     return logger

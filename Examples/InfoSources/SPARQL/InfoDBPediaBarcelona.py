@@ -15,12 +15,12 @@ tienen definidos
 __author__ = 'javier'
 
 from SPARQLWrapper import SPARQLWrapper, JSON, XML
-from rdflib import Graph, BNode, Literal
 
 from AgentUtil.SPARQLPoints import DBPEDIA
 
 
 sparql = SPARQLWrapper(DBPEDIA)
+sparql.setTimeout(30)
 
 # Museos localizados en Barcelona
 sparql.setQuery("""

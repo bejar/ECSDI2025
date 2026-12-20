@@ -31,9 +31,10 @@ __author__ = 'bejar'
 TOURPEDIA_END_POINT = 'http://tour-pedia.org/api/'
 
 # Obtenemos un atracciones en Bercelona que tengan Museu en el nombre
-r = requests.get(TOURPEDIA_END_POINT+ 'getPlaces',
-                 params={'location': 'Barcelona', 'category': 'attraction', 'name': 'Museu'})
-
+r = requests.get(TOURPEDIA_END_POINT + 'getPlaces',
+                 params={'location': 'Barcelona', 'category': 'attraction', 'name': 'Museu'},
+                 timeout=10)
+r.raise_for_status()
 
 dic = r.json()
 print(len(dic))
@@ -44,7 +45,8 @@ for d in dic:
     if 'subCategory' in d:
         print(d['subCategory'])
 
-        r = requests.get(d['details']) # usamos la llamada a la API ya codificada en el atributo
+        r = requests.get(d['details'], timeout=10) # usamos la llamada a la API ya codificada en el atributo
+        r.raise_for_status()
         dic2 = r.json()
         if 'description' in dic2:
             print(dic2['description'])

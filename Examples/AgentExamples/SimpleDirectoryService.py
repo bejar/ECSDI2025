@@ -90,7 +90,7 @@ mss_cnt = 0
 cola1 = Queue()  # Cola de comunicacion entre procesos
 
 
-@app.route("/Register")
+@app.route("/Register", methods=['GET', 'POST'])
 def register():
     """
     Entry point del agente que recibe los mensajes de registro
@@ -168,7 +168,8 @@ def register():
 
     global mss_cnt
     # Extraemos el mensaje y creamos un grafo con él
-    message = request.args.get('content')
+    # values acepta tanto parametros GET como datos de un POST
+    message = request.values.get('content')
     if message is None:
         return 'Falta el parametro content', 400
     gm = Graph()

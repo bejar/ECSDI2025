@@ -14,7 +14,6 @@ Diferentes SPARQL entry points publicos
 __author__ = 'bejar'
 
 
-DBPEDIA = "http://dbpedia.org/sparql"
-GEODATA = "http://linkedgeodata.org/sparql"
-LGEODATA = "http://live.linkedgeodata.org/sparql"
+DBPEDIA = "https://dbpedia.org/sparql"
+WIKIDATA = "https://query.wikidata.org/sparql"
 

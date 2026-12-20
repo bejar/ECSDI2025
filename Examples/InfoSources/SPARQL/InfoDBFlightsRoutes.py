@@ -17,6 +17,7 @@ DBPEDIA para aeropuertos y lineas aereas
 __author__ = 'bejar'
 
 import gzip
+from pathlib import Path
 
 from rdflib import Graph
 
@@ -26,8 +27,8 @@ from AgentUtil.OntoNamespaces import TIO
 g = Graph()
 
 # Carga el grafo RDF desde el fichero
-ontofile = gzip.open('FlightRoutes.ttl.gz')
-g.parse(ontofile, format='turtle')
+with gzip.open(Path(__file__).with_name('FlightRoutes.ttl.gz')) as ontofile:
+    g.parse(ontofile, format='turtle')
 
 # Consulta al grafo los aeropuertos dentro de la caja definida por las coordenadas
 qres = g.query(
@@ -35,6 +36,8 @@ qres = g.query(
     prefix tio:<http://purl.org/tio/ns#>
     prefix geo:<http://www.w3.org/2003/01/geo/wgs84_pos#>
     prefix dbp:<http://dbpedia.org/ontology/>
+    prefix rdf:<http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+    prefix xsd:<http://www.w3.org/2001/XMLSchema#>
 
     Select ?f
     where {
@@ -51,8 +54,12 @@ qres = g.query(
     initNs=dict(tio=TIO))
 
 # Recorre los resultados y se queda con el ultimo
+ap = None
 for r in qres:
     ap = r['f']
+
+if ap is None:
+    raise SystemExit('No se ha encontrado ningun aeropuerto en la zona')
 
 print('Aeropuerto:', ap)
 print()
@@ -60,6 +67,7 @@ print()
 # Consulta todos los vuelos que conectan con ese aeropuerto
 airquery = """
     prefix tio:<http://purl.org/tio/ns#>
+    prefix rdf:<http://www.w3.org/1999/02/22-rdf-syntax-ns#>
     Select ?f ?t ?o ?fn
     where {
         ?f rdf:type tio:Flight.

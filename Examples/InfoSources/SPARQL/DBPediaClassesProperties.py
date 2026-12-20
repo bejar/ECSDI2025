@@ -18,13 +18,13 @@ DBPedia2
 
 __author__ = 'bejar'
 
-from SPARQLWrapper import SPARQLWrapper, JSON, XML, RDF, N3
-from rdflib import Graph, BNode, Literal
+from SPARQLWrapper import SPARQLWrapper, JSON
 
 from AgentUtil.SPARQLPoints import DBPEDIA
 
 # Configuramos el SPARQL de wikipedia
 sparql = SPARQLWrapper(DBPEDIA)
+sparql.setTimeout(30)
 
 # Obtenemos tods los atributos que tienen como dominio
 # las clases asignadas a Barcelona

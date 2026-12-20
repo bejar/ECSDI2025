@@ -11,7 +11,7 @@ Diversos namespaces utiles y algunas clases y propiedades de esos namespaces
 """
 __author__ = 'bejar'
 
-from rdflib import Graph, RDF, RDFS, OWL, Namespace, Literal
+from rdflib import Namespace
 
 # OWL- S Ontology
 OWLSService = Namespace('http://www.daml.org/services/owl-s/1.2/Service.owl#')

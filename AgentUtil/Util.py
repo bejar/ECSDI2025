@@ -23,5 +23,5 @@ __author__ = 'bejar'
 def gethostname():
     try:
         return socket.gethostbyaddr(get_public_ip())[0]
-    except:
+    except Exception:
         return socket.gethostname()

@@ -26,6 +26,8 @@ acceso a Amadeis (AMADEUS_KEY, AMADEUS_SECRET)
 
 :Date:  02/02/2021
 """
+from datetime import date, timedelta
+
 from amadeus import Client, ResponseError
 from AgentUtil.APIKeys import AMADEUS_KEY, AMADEUS_SECRET
 from pprint import PrettyPrinter
@@ -43,7 +45,7 @@ try:
     response = amadeus.shopping.flight_offers_search.get(
         originLocationCode='BCN',
         destinationLocationCode='PAR',
-        departureDate='2021-06-01',
+        departureDate=(date.today() + timedelta(days=30)).isoformat(),
         adults=1)
     print("FLIGHTS")
     print("-----------------------------------")
@@ -58,16 +60,16 @@ try:
     print("HOTELS")
     print("-----------------------------------")
     for h in response.data:
-        ppr.pprint(h['hotel']['name'])
-    print('---')
-    # Siguientes paginas de resultados
-    response = amadeus.next(response)
-    for h in response.data:
-        ppr.pprint(h['hotel']['name'])
-    print('---')
-    response = amadeus.next(response)
-    for h in response.data:
-        ppr.pprint(h['hotel']['name'])
+        print(h['hotel']['name'])
+    # Siguientes paginas de resultados (si existen)
+    for _ in range(2):
+        try:
+            response = amadeus.next(response)
+        except ResponseError:
+            break
+        print('---')
+        for h in response.data:
+            print(h['hotel']['name'])
 
 except ResponseError as error:
     print(error)
